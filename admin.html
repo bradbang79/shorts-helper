@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>관리자 — 쇼츠 도우미</title>
+  <link rel="icon" href="assets/favicon.ico" />
+  <link rel="stylesheet" href="assets/style.css" />
+  <meta name="robots" content="noindex" />
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <a class="logo" href="index.html"><span class="logo-mark">▶</span>쇼츠 도우미</a>
+      <div class="nav-right" id="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="wrap">
+      <div id="denied" class="panel" hidden>
+        <h1>관리자만 볼 수 있습니다</h1>
+        <p class="desc">관리자 계정으로 로그인해 주세요.</p>
+        <a class="btn btn-primary" href="download.html">내 다운로드로</a>
+      </div>
+
+      <div id="admin" class="admin-grid" hidden>
+        <!-- 회원 승인 -->
+        <div class="box">
+          <h2>사용 신청 · 승인</h2>
+          <p class="desc">승인한 사람만 설치 파일을 내려받을 수 있습니다.</p>
+          <div class="toolbar">
+            <button class="chip on" data-f="wait">승인 대기 <span id="cnt-wait"></span></button>
+            <button class="chip" data-f="ok">승인됨 <span id="cnt-ok"></span></button>
+            <button class="chip" data-f="all">전체</button>
+            <span class="grow"></span>
+            <button class="btn btn-sm" id="reload">새로 고침</button>
+          </div>
+          <div class="table-scroll">
+            <table class="list">
+              <thead><tr><th>이름</th><th>교회 / 채널</th><th>이메일</th><th>남긴 말</th><th>신청일</th><th>상태</th><th></th></tr></thead>
+              <tbody id="rows"><tr><td colspan="7" class="em">불러오는 중…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="msg" id="mmsg"></div>
+        </div>
+
+        <!-- 설치 파일 올리기 -->
+        <div class="box">
+          <h2>설치 파일</h2>
+          <p class="desc">새 버전을 올리면 기존 파일을 바꿔 씁니다. 회원들은 늘 최신 파일을 받습니다.</p>
+          <div class="file-card" style="margin-top:0">
+            <div class="fi">📦</div>
+            <div class="meta"><b id="cur-name"></b><small id="cur-meta">확인 중…</small></div>
+          </div>
+          <div class="toolbar">
+            <input type="file" id="up-file" accept=".zip,.exe,.msi" />
+            <button class="btn btn-primary btn-sm" id="up-btn">올리기</button>
+          </div>
+          <div class="field"><div class="hint">파일 이름과 상관없이 <code id="fixed-name"></code> 이름으로 저장됩니다. (무료 요금제는 파일당 50MB까지)</div></div>
+          <div class="msg" id="umsg"></div>
+        </div>
+
+        <!-- 다운로드 기록 -->
+        <div class="box">
+          <h2>최근 다운로드</h2>
+          <div class="table-scroll">
+            <table class="list">
+              <thead><tr><th>시각</th><th>이름</th><th>이메일</th><th>파일</th></tr></thead>
+              <tbody id="dl-rows"><tr><td colspan="4" class="em">불러오는 중…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script type="module">
+    import { sb, CFG, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, esc, setupWarning } from "./assets/app.js";
+
+    if (!configured) { setupWarning(); throw new Error("not configured"); }
+    const session = await getSession();
+    if (!session) location.replace("login.html");
+    renderNav();
+    const me = await getMember(session.user.id).catch(() => null);
+    if (!me?.is_admin) { $("#denied").hidden = false; throw new Error("not admin"); }
+    $("#admin").hidden = false;
+
+    // ---------- 회원 ----------
+    let members = [], filter = "wait";
+    const mmsg = $("#mmsg");
+
+    async function loadMembers() {
+      const { data, error } = await sb.from("members").select("*").order("created_at", { ascending: false });
+      if (error) return showMsg(mmsg, koError(error), "err");
+      members = data; draw();
+    }
+    function draw() {
+      const wait = members.filter((m) => !m.approved && !m.is_admin);
+      const ok = members.filter((m) => m.approved || m.is_admin);
+      $("#cnt-wait").textContent = wait.length ? `(${wait.length})` : "";
+      $("#cnt-ok").textContent = ok.length ? `(${ok.length})` : "";
+      const list = filter === "wait" ? wait : filter === "ok" ? ok : members;
+      $("#rows").innerHTML = list.length ? list.map((m) => `
+        <tr>
+          <td>${esc(m.name) || '<span class="em">-</span>'}</td>
+          <td>${esc(m.church) || '<span class="em">-</span>'}</td>
+          <td class="em">${esc(m.email)}</td>
+          <td class="em" style="max-width:220px">${esc(m.memo)}</td>
+          <td class="em">${fmtDate(m.created_at)}</td>
+          <td>${m.is_admin ? '<span class="status-badge admin">관리자</span>'
+                : m.approved ? '<span class="status-badge ok">승인됨</span>'
+                : '<span class="status-badge wait">대기</span>'}</td>
+          <td class="actions">${m.is_admin ? "" : m.approved
+                ? `<button class="btn btn-sm btn-danger" data-act="revoke" data-id="${m.id}">승인 취소</button>`
+                : `<button class="btn btn-sm btn-primary" data-act="approve" data-id="${m.id}">승인</button>`}</td>
+        </tr>`).join("")
+        : `<tr><td colspan="7" class="em">${filter === "wait" ? "승인을 기다리는 신청이 없습니다." : "없습니다."}</td></tr>`;
+    }
+    document.querySelectorAll(".chip").forEach((c) => c.onclick = () => {
+      document.querySelectorAll(".chip").forEach((x) => x.classList.remove("on"));
+      c.classList.add("on"); filter = c.dataset.f; draw();
+    });
+    $("#reload").onclick = () => { loadMembers(); loadDownloads(); };
+    $("#rows").onclick = async (e) => {
+      const b = e.target.closest("button[data-act]"); if (!b) return;
+      const m = members.find((x) => x.id === b.dataset.id);
+      const approve = b.dataset.act === "approve";
+      if (!approve && !confirm(`${m.name || m.email} 님의 승인을 취소할까요? 더 이상 내려받을 수 없게 됩니다.`)) return;
+      b.disabled = true; hideMsg(mmsg);
+      const { error } = await sb.from("members")
+        .update({ approved: approve, approved_at: approve ? new Date().toISOString() : null })
+        .eq("id", m.id);
+      if (error) { b.disabled = false; return showMsg(mmsg, koError(error), "err"); }
+      showMsg(mmsg, approve ? `${m.name || m.email} 님을 승인했습니다.` : "승인을 취소했습니다.", "ok");
+      loadMembers();
+    };
+
+    // ---------- 파일 ----------
+    const umsg = $("#umsg");
+    $("#cur-name").textContent = CFG.FILE_NAME;
+    $("#fixed-name").textContent = CFG.FILE_NAME;
+    async function loadFile() {
+      const { data, error } = await sb.storage.from(CFG.BUCKET).list("", { search: CFG.FILE_NAME });
+      if (error) return ($("#cur-meta").textContent = koError(error));
+      const f = (data || []).find((x) => x.name === CFG.FILE_NAME);
+      $("#cur-meta").textContent = f ? `${fmtSize(f.metadata?.size)} · 업데이트 ${fmtDate(f.updated_at || f.created_at)}` : "아직 올린 파일이 없습니다.";
+    }
+    $("#up-btn").onclick = async () => {
+      const file = $("#up-file").files[0];
+      if (!file) return showMsg(umsg, "올릴 파일을 먼저 고르세요.", "info");
+      if (file.size > 50 * 1024 * 1024) return showMsg(umsg, "50MB가 넘는 파일은 무료 요금제에서 올릴 수 없습니다.", "err");
+      $("#up-btn").disabled = true; showMsg(umsg, "올리는 중…", "info");
+      const { error } = await sb.storage.from(CFG.BUCKET).upload(CFG.FILE_NAME, file, {
+        upsert: true, contentType: file.type || "application/octet-stream", cacheControl: "60",
+      });
+      $("#up-btn").disabled = false;
+      if (error) return showMsg(umsg, koError(error), "err");
+      showMsg(umsg, "새 설치 파일을 올렸습니다.", "ok");
+      $("#up-file").value = ""; loadFile();
+    };
+
+    // ---------- 다운로드 기록 ----------
+    async function loadDownloads() {
+      const { data, error } = await sb.from("downloads")
+        .select("created_at, file_name, members(name, email)")
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) return ($("#dl-rows").innerHTML = `<tr><td colspan="4" class="em">${esc(koError(error))}</td></tr>`);
+      $("#dl-rows").innerHTML = data.length ? data.map((d) => `
+        <tr><td class="em">${fmtDate(d.created_at)}</td><td>${esc(d.members?.name)}</td>
+        <td class="em">${esc(d.members?.email)}</td><td class="em">${esc(d.file_name)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="em">아직 기록이 없습니다.</td></tr>`;
+    }
+
+    loadMembers(); loadFile(); loadDownloads();
+  </script>
+</body>
+</html>
