@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>질문 게시판 — 쇼츠 도우미</title>
+  <link rel="icon" href="assets/favicon.ico" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
+  <meta name="robots" content="noindex" />
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <a class="logo" href="index.html"><span class="logo-mark">▶</span>쇼츠 도우미</a>
+      <div class="nav-right" id="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="wrap board">
+      <div id="loading" class="desc">불러오는 중…</div>
+
+      <!-- 로그인 필요 / 승인 대기 -->
+      <div id="gate" class="panel" hidden>
+        <h1>질문 게시판</h1>
+        <p class="desc" id="gate-text"></p>
+        <a class="btn btn-primary" id="gate-btn"></a>
+      </div>
+
+      <!-- 목록 -->
+      <section id="list-view" hidden>
+        <div class="board-head">
+          <div>
+            <h1>질문 게시판</h1>
+            <p class="desc">설치하다 막힌 곳, 오류 메시지, 궁금한 점을 남겨 주세요. 관리자가 확인하고 답변을 드립니다.</p>
+          </div>
+          <a class="btn btn-primary" href="#write">✏️ 질문하기</a>
+        </div>
+        <div class="toolbar">
+          <button class="chip on" data-f="all">전체</button>
+          <button class="chip" data-f="open">답변 대기 <span id="cnt-open"></span></button>
+          <button class="chip" data-f="answered">답변 완료</button>
+          <button class="chip" data-f="solved">해결됨</button>
+          <button class="chip" data-f="mine">내 글</button>
+          <span class="grow"></span>
+          <input class="search" id="q" type="search" placeholder="제목·내용 검색" />
+        </div>
+        <div id="posts" class="post-list"></div>
+        <div class="msg" id="lmsg"></div>
+      </section>
+
+      <!-- 글쓰기 / 고치기 -->
+      <section id="write-view" class="panel wide" hidden>
+        <h1 id="w-title">질문하기</h1>
+        <p class="desc">오류 창이 떴다면 <b>화면을 캡처해서 사진으로 붙이거나</b>, 오류 글자를 그대로 복사해 붙여 주시면 훨씬 빨리 해결됩니다.</p>
+        <div class="field">
+          <label>분류</label>
+          <div class="cat-pick" id="w-cat">
+            <button type="button" class="chip on" data-c="install">설치</button>
+            <button type="button" class="chip" data-c="error">오류</button>
+            <button type="button" class="chip" data-c="question">사용법 질문</button>
+            <button type="button" class="chip" data-c="etc">기타</button>
+          </div>
+        </div>
+        <div class="field"><label for="w-subject">제목</label><input id="w-subject" maxlength="200" placeholder="예) install.bat 실행하면 창이 바로 꺼져요" /></div>
+        <div class="field">
+          <label for="w-body">내용</label>
+          <textarea id="w-body" class="tall" placeholder="- 어느 단계에서 생겼나요? (압축 풀기 / install.bat / 로그인 / 쇼츠 만들기 …)&#10;- 화면에 나온 오류 메시지&#10;- 윈도우 버전 (윈도우 10 / 11)"></textarea>
+          <div class="hint">사진은 캡처한 뒤 이 칸에 바로 붙여넣기(Ctrl+V)해도 됩니다.</div>
+        </div>
+        <div class="field">
+          <label>사진 첨부 <span class="em">(최대 4장, 한 장 5MB)</span></label>
+          <input type="file" id="w-files" accept="image/*" multiple />
+          <div class="thumbs" id="w-thumbs"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="w-private" /> 비공개 (나와 관리자만 볼 수 있어요 — 개인 정보가 들어 있을 때)</label>
+        <div class="row-btns">
+          <button class="btn btn-primary" id="w-save">올리기</button>
+          <a class="btn" href="#" id="w-cancel">취소</a>
+        </div>
+        <div class="msg" id="wmsg"></div>
+      </section>
+
+      <!-- 글 보기 -->
+      <section id="post-view" hidden>
+        <a class="back" href="#">← 목록으로</a>
+        <article class="post-card" id="post"></article>
+        <h2 class="c-title">답변 <span id="c-count"></span></h2>
+        <div id="comments"></div>
+        <p class="desc" id="c-note" hidden>답변은 관리자만 달 수 있습니다. 더 알려 주실 내용이 있으면 위의 <b>[고치기]</b>로 글에 덧붙여 주세요.</p>
+        <div class="box reply" id="c-box" hidden>
+          <textarea id="c-body" placeholder="답변을 적어 주세요. (사진은 Ctrl+V 로 붙여넣기)"></textarea>
+          <div class="thumbs" id="c-thumbs"></div>
+          <div class="row-btns">
+            <label class="btn btn-sm file-btn">📷 사진<input type="file" id="c-files" accept="image/*" multiple hidden /></label>
+            <span class="grow"></span>
+            <button class="btn btn-primary btn-sm" id="c-save">답변 등록</button>
+          </div>
+          <div class="msg" id="cmsg"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="lightbox" id="lightbox" hidden><img alt="" /></div>
+
+  <script src="config.js?v=4"></script>
+  <script type="module">
+    import { sb, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, esc, setupWarning } from "./assets/app.js?v=4";
+
+    const CATS = { install: "설치", error: "오류", question: "사용법", etc: "기타" };
+    const BUCKET = "board";
+    const MAX_IMG = 4, MAX_SIZE = 5 * 1024 * 1024;
+
+    if (!configured) { setupWarning(); $("#loading").hidden = true; throw new Error("not configured"); }
+    renderNav();
+    const session = await getSession();
+    const me = session ? await getMember(session.user.id).catch(() => null) : null;
+    $("#loading").hidden = true;
+
+    if (!session || !(me?.approved || me?.is_admin)) {
+      $("#gate").hidden = false;
+      if (!session) {
+        $("#gate-text").textContent = "게시판은 로그인한 회원만 볼 수 있습니다.";
+        $("#gate-btn").textContent = "로그인"; $("#gate-btn").href = "login.html";
+      } else {
+        $("#gate-text").textContent = "사용 신청이 승인되면 게시판을 쓸 수 있습니다. 승인 후 다시 와 주세요.";
+        $("#gate-btn").textContent = "내 다운로드로"; $("#gate-btn").href = "download.html";
+      }
+      throw new Error("no access");
+    }
+    const uid = session.user.id, isAdmin = !!me.is_admin;
+
+    // ---------- 공통 ----------
+    function textHtml(s) {
+      // 글자를 안전하게 바꾸고, 주소는 링크로
+      return esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+    }
+    const urlCache = new Map();
+    async function signedUrls(paths) {
+      const need = paths.filter((p) => !urlCache.has(p));
+      if (need.length) {
+        const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
+        (data || []).forEach((d) => d.signedUrl && urlCache.set(d.path, d.signedUrl));
+      }
+      return paths.map((p) => urlCache.get(p)).filter(Boolean);
+    }
+    async function imagesHtml(paths) {
+      if (!paths?.length) return "";
+      const urls = await signedUrls(paths);
+      return `<div class="imgs">${urls.map((u) => `<img src="${u}" loading="lazy" alt="첨부 사진" />`).join("")}</div>`;
+    }
+    document.addEventListener("click", (e) => {
+      const img = e.target.closest(".imgs img");
+      if (img) { const lb = $("#lightbox"); lb.querySelector("img").src = img.src; lb.hidden = false; }
+    });
+    $("#lightbox").onclick = () => ($("#lightbox").hidden = true);
+
+    // 사진 고르기 (파일 선택 + 붙여넣기) — 고른 파일 목록을 들고 있는 작은 도우미
+    function picker(input, thumbs, area, msgEl) {
+      let files = [];
+      const draw = () => {
+        thumbs.innerHTML = files.map((f, i) => `<div class="thumb"><img src="${URL.createObjectURL(f)}" alt="" /><button type="button" data-i="${i}" title="빼기">×</button></div>`).join("");
+      };
+      const add = (list) => {
+        for (const f of list) {
+          if (!f.type.startsWith("image/")) continue;
+          if (f.size > MAX_SIZE) { showMsg(msgEl, `${f.name || "사진"}: 5MB가 넘어 뺐습니다.`, "err"); continue; }
+          if (files.length >= MAX_IMG) { showMsg(msgEl, `사진은 ${MAX_IMG}장까지 붙일 수 있습니다.`, "err"); break; }
+          files.push(f);
+        }
+        draw();
+      };
+      input.onchange = () => { add(input.files); input.value = ""; };
+      area.addEventListener("paste", (e) => {
+        const imgs = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+        if (imgs.length) { e.preventDefault(); add(imgs); }
+      });
+      thumbs.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { files.splice(+b.dataset.i, 1); draw(); } };
+      return { get files() { return files; }, clear() { files = []; draw(); } };
+    }
+    async function uploadAll(files) {
+      const paths = [];
+      for (const f of files) {
+        const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+        const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type });
+        if (error) throw error;
+        paths.push(path);
+      }
+      return paths;
+    }
+    async function removeImages(paths) { if (paths?.length) await sb.storage.from(BUCKET).remove(paths); }
+
+    function badges(p) {
+      return `<span class="tag">${CATS[p.category] || "기타"}</span>` +
+        (p.status === "solved" ? `<span class="status-badge ok">해결됨</span>`
+          : p.answered ? `<span class="status-badge admin">답변 완료</span>`
+          : `<span class="status-badge wait">답변 대기</span>`) +
+        (p.is_private ? `<span class="tag lock">🔒 비공개</span>` : "");
+    }
+
+    // ---------- 화면 바꾸기 (#write, #post-12, #edit-12, 없으면 목록) ----------
+    function show(id) { ["list-view", "write-view", "post-view"].forEach((v) => ($("#" + v).hidden = v !== id)); window.scrollTo(0, 0); }
+    async function route() {
+      const h = location.hash.slice(1);
+      let m;
+      if (h === "write") return openWrite(null);
+      if ((m = h.match(/^edit-(\d+)$/))) return openWrite(+m[1]);
+      if ((m = h.match(/^post-(\d+)$/))) return openPost(+m[1]);
+      show("list-view"); loadList();
+    }
+    window.addEventListener("hashchange", route);
+
+    // ---------- 목록 ----------
+    let posts = [], filter = "all";
+    async function loadList() {
+      const { data, error } = await sb.from("board_posts")
+        .select("id, author_id, author_name, category, title, body, is_private, status, answered, comment_count, created_at, last_activity")
+        .order("last_activity", { ascending: false }).limit(300);
+      if (error) return showMsg($("#lmsg"), koError(error), "err");
+      posts = data; drawList();
+    }
+    function drawList() {
+      const q = $("#q").value.trim().toLowerCase();
+      const waiting = posts.filter((p) => !p.answered && p.status !== "solved");
+      $("#cnt-open").textContent = waiting.length ? `(${waiting.length})` : "";
+      const list = posts.filter((p) =>
+        (filter === "all" ||
+         (filter === "open" && !p.answered && p.status !== "solved") ||
+         (filter === "answered" && p.answered && p.status !== "solved") ||
+         (filter === "solved" && p.status === "solved") ||
+         (filter === "mine" && p.author_id === uid)) &&
+        (!q || p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q)));
+      $("#posts").innerHTML = list.length ? list.map((p) => `
+        <a class="post-row" href="#post-${p.id}">
+          <div class="pr-badges">${badges(p)}</div>
+          <div class="pr-title">${esc(p.title)}${p.comment_count ? ` <span class="cc">💬 ${p.comment_count}</span>` : ""}</div>
+          <div class="pr-meta">${esc(p.author_name)} · ${fmtDate(p.created_at)}</div>
+        </a>`).join("")
+        : `<div class="empty">${posts.length ? "조건에 맞는 글이 없습니다." : "아직 글이 없습니다. 첫 질문을 남겨 주세요!"}</div>`;
+    }
+    document.querySelectorAll("#list-view .chip").forEach((c) => c.onclick = () => {
+      document.querySelectorAll("#list-view .chip").forEach((x) => x.classList.remove("on"));
+      c.classList.add("on"); filter = c.dataset.f; drawList();
+    });
+    $("#q").oninput = drawList;
+
+    // ---------- 글쓰기 ----------
+    let editing = null, cat = "install";
+    const wPick = picker($("#w-files"), $("#w-thumbs"), $("#w-body"), $("#wmsg"));
+    function setCat(c) { cat = c; document.querySelectorAll("#w-cat .chip").forEach((x) => x.classList.toggle("on", x.dataset.c === c)); }
+    document.querySelectorAll("#w-cat .chip").forEach((c) => c.onclick = () => setCat(c.dataset.c));
+
+    async function openWrite(id) {
+      show("write-view"); hideMsg($("#wmsg")); wPick.clear(); editing = null;
+      $("#w-title").textContent = id ? "글 고치기" : "질문하기";
+      $("#w-save").textContent = id ? "고치기" : "올리기";
+      $("#w-cancel").href = id ? `#post-${id}` : "#";
+      if (id) {
+        const { data, error } = await sb.from("board_posts").select("*").eq("id", id).maybeSingle();
+        if (error || !data) return showMsg($("#wmsg"), error ? koError(error) : "글을 찾을 수 없습니다.", "err");
+        editing = data;
+        $("#w-subject").value = data.title; $("#w-body").value = data.body;
+        $("#w-private").checked = data.is_private; setCat(data.category);
+      } else {
+        $("#w-subject").value = ""; $("#w-body").value = ""; $("#w-private").checked = false; setCat("install");
+      }
+    }
+    $("#w-save").onclick = async () => {
+      const title = $("#w-subject").value.trim(), body = $("#w-body").value.trim(), msg = $("#wmsg");
+      if (!title) return showMsg(msg, "제목을 적어 주세요.", "err");
+      if (!body) return showMsg(msg, "내용을 적어 주세요.", "err");
+      const keep = editing?.images || [];
+      if (keep.length + wPick.files.length > MAX_IMG) return showMsg(msg, `사진은 모두 ${MAX_IMG}장까지입니다.`, "err");
+      const btn = $("#w-save"); btn.disabled = true; showMsg(msg, "올리는 중…", "info");
+      try {
+        const images = keep.concat(await uploadAll(wPick.files));
+        const row = { category: cat, title, body, is_private: $("#w-private").checked, images };
+        const q = editing ? sb.from("board_posts").update(row).eq("id", editing.id) : sb.from("board_posts").insert(row);
+        const { data, error } = await q.select("id").single();
+        if (error) throw error;
+        wPick.clear();
+        location.hash = `post-${data.id}`;
+      } catch (e) { showMsg(msg, koError(e), "err"); }
+      finally { btn.disabled = false; }
+    };
+
+    // ---------- 글 보기 + 댓글 ----------
+    let cur = null;
+    const cPick = picker($("#c-files"), $("#c-thumbs"), $("#c-body"), $("#cmsg"));
+
+    async function openPost(id) {
+      show("post-view"); hideMsg($("#cmsg"));
+      $("#post").innerHTML = `<div class="em">불러오는 중…</div>`; $("#comments").innerHTML = "";
+      const { data: p, error } = await sb.from("board_posts").select("*").eq("id", id).maybeSingle();
+      if (error || !p) { $("#post").innerHTML = `<div class="em">${error ? esc(koError(error)) : "글을 찾을 수 없습니다. (지워졌거나 비공개 글입니다)"}</div>`; return; }
+      cur = p;
+      const mine = p.author_id === uid, can = mine || isAdmin;
+      $("#post").innerHTML = `
+        <div class="pr-badges">${badges(p)}</div>
+        <h1>${esc(p.title)}</h1>
+        <div class="pr-meta">${esc(p.author_name)} · ${fmtDate(p.created_at)}${p.updated_at && new Date(p.updated_at) - new Date(p.created_at) > 60000 ? " · 고침" : ""}</div>
+        <div class="post-body">${textHtml(p.body)}</div>
+        ${await imagesHtml(p.images)}
+        ${can ? `<div class="row-btns">
+          <button class="btn btn-sm" id="p-solve">${p.status === "solved" ? "↩ 해결 취소" : "✅ 해결됨으로 표시"}</button>
+          ${mine ? `<a class="btn btn-sm" href="#edit-${p.id}">고치기</a>` : ""}
+          <button class="btn btn-sm btn-danger" id="p-del">지우기</button>
+        </div>` : ""}`;
+      if (can) {
+        $("#p-solve").onclick = async () => {
+          const { error } = await sb.from("board_posts").update({ status: p.status === "solved" ? "open" : "solved" }).eq("id", p.id);
+          if (error) return alert(koError(error));
+          openPost(p.id);
+        };
+        $("#p-del").onclick = async () => {
+          if (!confirm("이 글과 답변을 모두 지울까요? 되돌릴 수 없습니다.")) return;
+          const { data: cs } = await sb.from("board_comments").select("images").eq("post_id", p.id);
+          const { error } = await sb.from("board_posts").delete().eq("id", p.id);
+          if (error) return alert(koError(error));
+          removeImages([...(p.images || []), ...(cs || []).flatMap((c) => c.images || [])]).catch(() => {});
+          location.hash = "";
+        };
+      }
+      $("#c-box").hidden = !isAdmin;
+      $("#c-note").hidden = isAdmin || !mine;
+      loadComments();
+    }
+
+    async function loadComments() {
+      const { data, error } = await sb.from("board_comments").select("*").eq("post_id", cur.id).order("created_at");
+      if (error) return ($("#comments").innerHTML = `<div class="em">${esc(koError(error))}</div>`);
+      $("#c-count").textContent = data.length ? data.length : "";
+      const html = await Promise.all(data.map(async (c) => `
+        <div class="comment ${c.is_admin ? "admin" : ""}">
+          <div class="c-head">
+            <b>${esc(c.author_name)}</b>${c.is_admin ? ` <span class="status-badge admin">관리자</span>` : ""}
+            <span class="pr-meta">${fmtDate(c.created_at)}</span>
+            ${isAdmin ? `<button class="linkish" data-del="${c.id}">지우기</button>` : ""}
+          </div>
+          <div class="post-body">${textHtml(c.body)}</div>
+          ${await imagesHtml(c.images)}
+        </div>`));
+      $("#comments").innerHTML = html.join("") || `<div class="empty">${isAdmin ? "아직 답변이 없습니다." : "아직 답변이 없습니다. 확인하는 대로 답변 드릴게요."}</div>`;
+      $("#comments").querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+        if (!confirm("이 댓글을 지울까요?")) return;
+        const c = data.find((x) => x.id === +b.dataset.del);
+        const { error } = await sb.from("board_comments").delete().eq("id", c.id);
+        if (error) return alert(koError(error));
+        removeImages(c.images).catch(() => {});
+        loadComments();
+      });
+    }
+
+    $("#c-save").onclick = async () => {
+      const body = $("#c-body").value.trim(), msg = $("#cmsg");
+      if (!body && !cPick.files.length) return showMsg(msg, "내용을 적어 주세요.", "err");
+      const btn = $("#c-save"); btn.disabled = true; hideMsg(msg);
+      try {
+        const images = await uploadAll(cPick.files);
+        const { error } = await sb.from("board_comments").insert({ post_id: cur.id, body: body || "(사진)", images });
+        if (error) throw error;
+        $("#c-body").value = ""; cPick.clear();
+        openPost(cur.id);
+      } catch (e) { showMsg(msg, koError(e), "err"); }
+      finally { btn.disabled = false; }
+    };
+
+    route();
+  </script>
+</body>
+</html>

@@ -71,10 +71,17 @@ export async function renderNav() {
       <a class="btn btn-primary" href="login.html#signup">사용 신청</a>`;
     return;
   }
-  let isAdmin = false;
+  let isAdmin = false, waiting = 0;
   try { isAdmin = !!(await getMember(session.user.id))?.is_admin; } catch {}
+  if (isAdmin) {
+    // 관리자: 답변을 기다리는 질문 수
+    const { count } = await sb.from("board_posts").select("id", { count: "exact", head: true })
+      .eq("answered", false).eq("status", "open");
+    waiting = count || 0;
+  }
   box.innerHTML = `
     ${isAdmin ? `<a class="btn" href="admin.html">관리자</a>` : ""}
+    <a class="btn" href="board.html">질문 게시판${waiting ? ` <span class="nav-badge">${waiting}</span>` : ""}</a>
     <a class="btn btn-primary" href="download.html">내 다운로드</a>
     <button class="btn" id="logout-btn">로그아웃</button>`;
   document.getElementById("logout-btn").onclick = async () => {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>관리자 — 쇼츠 도우미</title>
   <link rel="icon" href="assets/favicon.ico" />
-  <link rel="stylesheet" href="assets/style.css?v=3" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
   <meta name="robots" content="noindex" />
 </head>
 <body>
@@ -75,9 +75,9 @@
     </div>
   </main>
 
-  <script src="config.js?v=3"></script>
+  <script src="config.js?v=4"></script>
   <script type="module">
-    import { sb, CFG, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, esc, setupWarning } from "./assets/app.js";
+    import { sb, CFG, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, esc, setupWarning } from "./assets/app.js?v=4";
 
     if (!configured) { setupWarning(); throw new Error("not configured"); }
     const session = await getSession();

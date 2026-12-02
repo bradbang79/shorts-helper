@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>내 다운로드 — 쇼츠 도우미</title>
   <link rel="icon" href="assets/favicon.ico" />
-  <link rel="stylesheet" href="assets/style.css?v=3" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
 </head>
 <body>
   <header class="nav">
@@ -52,14 +52,15 @@
             <li>설치가 끝나면 프로그램이 뜹니다. [⚡ 자동 설정] 화면에서 [▶ 시작]</li>
             <li>자세한 안내는 압축 안의 <code>설치방법.txt</code> 를 보세요</li>
           </ol>
+          <p class="desc" style="margin:20px 0 0">설치하다 막히거나 오류가 나면 <a href="board.html" style="text-decoration:underline">질문 게시판</a>에 남겨 주세요.</p>
         </div>
       </div>
     </div>
   </main>
 
-  <script src="config.js?v=3"></script>
+  <script src="config.js?v=4"></script>
   <script type="module">
-    import { sb, CFG, configured, $, showMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, setupWarning } from "./assets/app.js";
+    import { sb, CFG, configured, $, showMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, setupWarning } from "./assets/app.js?v=4";
 
     if (!configured) { setupWarning(); $("#loading").hidden = true; throw new Error("not configured"); }
 
