@@ -7,6 +7,11 @@
   <link rel="icon" href="assets/favicon.ico" />
   <link rel="stylesheet" href="assets/style.css?v=5" />
   <meta name="robots" content="noindex" />
+  <style>
+    .status-badge.approver{ background:rgba(255,122,182,.14); color:#ff7ab6; }
+    .role-sel{ height:32px; padding:0 8px; border-radius:8px; border:1px solid var(--line-2); background:#0b0b0f; color:var(--text); font:inherit; font-size:13px; }
+    .actions .row-gap{ display:inline-flex; gap:6px; align-items:center; }
+  </style>
 </head>
 <body>
   <header class="nav">
@@ -20,15 +25,15 @@
     <div class="wrap">
       <div id="denied" class="panel" hidden>
         <h1>관리자만 볼 수 있습니다</h1>
-        <p class="desc">관리자 계정으로 로그인해 주세요.</p>
+        <p class="desc">관리자나 승인 담당자 계정으로 로그인해 주세요.</p>
         <a class="btn btn-primary" href="download.html">내 다운로드로</a>
       </div>
 
       <div id="admin" class="admin-grid" hidden>
         <!-- 회원 승인 -->
         <div class="box">
-          <h2>사용 신청 · 승인</h2>
-          <p class="desc">승인한 사람만 설치 파일을 내려받을 수 있습니다.</p>
+          <h2 id="members-title">사용 신청 · 승인</h2>
+          <p class="desc" id="members-desc">승인한 사람만 설치 파일을 내려받을 수 있습니다.</p>
           <div class="toolbar">
             <button class="chip on" data-f="wait">승인 대기 <span id="cnt-wait"></span></button>
             <button class="chip" data-f="ok">승인됨 <span id="cnt-ok"></span></button>
@@ -38,15 +43,15 @@
           </div>
           <div class="table-scroll">
             <table class="list">
-              <thead><tr><th>이름</th><th>교회 / 채널</th><th>이메일</th><th>남긴 말</th><th>신청일</th><th>상태</th><th></th></tr></thead>
-              <tbody id="rows"><tr><td colspan="7" class="em">불러오는 중…</td></tr></tbody>
+              <thead><tr><th>이름</th><th>교회 / 채널</th><th>이메일</th><th>남긴 말</th><th>신청일</th><th>상태</th><th>승인한 사람</th><th></th></tr></thead>
+              <tbody id="rows"><tr><td colspan="8" class="em">불러오는 중…</td></tr></tbody>
             </table>
           </div>
           <div class="msg" id="mmsg"></div>
         </div>
 
-        <!-- 설치 파일 올리기 -->
-        <div class="box">
+        <!-- 설치 파일 올리기 (관리자만) -->
+        <div class="box admin-only">
           <h2>설치 파일</h2>
           <p class="desc">새 버전을 올리면 기존 파일을 바꿔 씁니다. 회원들은 늘 최신 파일을 받습니다.</p>
           <div class="file-card" style="margin-top:0">
@@ -61,8 +66,20 @@
           <div class="msg" id="umsg"></div>
         </div>
 
-        <!-- 다운로드 기록 -->
-        <div class="box">
+        <!-- 승인 기록 (관리자만) -->
+        <div class="box admin-only">
+          <h2>승인 기록</h2>
+          <p class="desc">누가 언제 누구를 승인했는지, 등급을 바꿨는지 보여 줍니다. (최근 50건)</p>
+          <div class="table-scroll">
+            <table class="list">
+              <thead><tr><th>시각</th><th>한 사람</th><th>한 일</th><th>대상</th></tr></thead>
+              <tbody id="log-rows"><tr><td colspan="4" class="em">불러오는 중…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 다운로드 기록 (관리자만) -->
+        <div class="box admin-only">
           <h2>최근 다운로드</h2>
           <div class="table-scroll">
             <table class="list">
@@ -77,19 +94,51 @@
 
   <script src="config.js?v=4"></script>
   <script type="module">
-    import { sb, CFG, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, esc, setupWarning } from "./assets/app.js?v=4";
+    import { sb, CFG, configured, $, showMsg, hideMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, esc, setupWarning } from "./assets/app.js?v=5";
 
     if (!configured) { setupWarning(); throw new Error("not configured"); }
     const session = await getSession();
     if (!session) location.replace("login.html");
     renderNav();
     const me = await getMember(session.user.id).catch(() => null);
-    if (!me?.is_admin) { $("#denied").hidden = false; throw new Error("not admin"); }
+    const isAdmin = !!me?.is_admin, isApprover = !!me?.is_approver;
+    if (!isAdmin && !isApprover) { $("#denied").hidden = false; throw new Error("not admin"); }
     $("#admin").hidden = false;
+    if (!isAdmin) {
+      // 승인 담당자: 승인 목록만
+      document.querySelectorAll(".admin-only").forEach((el) => el.remove());
+      $("#members-title").textContent = "사용 신청 · 승인 (승인 담당자)";
+      $("#members-desc").textContent = "일반 회원의 사용 신청을 승인하거나 승인을 취소할 수 있습니다. 설치 파일 올리기와 등급 정하기는 관리자만 할 수 있습니다.";
+    }
 
     // ---------- 회원 ----------
     let members = [], filter = "wait";
     const mmsg = $("#mmsg");
+    const nameOf = (id) => { const m = members.find((x) => x.id === id); return m ? (m.name || m.email) : ""; };
+    const roleOf = (m) => m.is_admin ? "admin" : m.is_approver ? "approver" : m.approved ? "member" : "wait";
+    const BADGE = {
+      admin: '<span class="status-badge admin">관리자</span>',
+      approver: '<span class="status-badge approver">승인 담당자</span>',
+      member: '<span class="status-badge ok">승인됨</span>',
+      wait: '<span class="status-badge wait">대기</span>',
+    };
+    const roleSelect = (m, cur) => `<select class="role-sel" data-role-for="${m.id}">
+        <option value="member" ${cur === "member" ? "selected" : ""}>일반 회원</option>
+        <option value="approver" ${cur === "approver" ? "selected" : ""}>승인 담당자</option></select>`;
+
+    function actionsFor(m) {
+      const r = roleOf(m);
+      if (r === "admin" || m.id === me.id) return "";
+      if (isAdmin) {
+        if (r === "wait") return `<span class="row-gap">${roleSelect(m, "member")}<button class="btn btn-sm btn-primary" data-act="approve" data-id="${m.id}">승인</button></span>`;
+        return `<span class="row-gap">${roleSelect(m, r)}<button class="btn btn-sm" data-act="role" data-id="${m.id}">등급 저장</button>`
+             + `<button class="btn btn-sm btn-danger" data-act="revoke" data-id="${m.id}">승인 취소</button></span>`;
+      }
+      // 승인 담당자
+      if (r === "wait") return `<button class="btn btn-sm btn-primary" data-act="approve" data-id="${m.id}">승인</button>`;
+      if (r === "member") return `<button class="btn btn-sm btn-danger" data-act="revoke" data-id="${m.id}">승인 취소</button>`;
+      return "";
+    }
 
     async function loadMembers() {
       const { data, error } = await sb.from("members").select("*").order("created_at", { ascending: false });
@@ -97,8 +146,8 @@
       members = data; draw();
     }
     function draw() {
-      const wait = members.filter((m) => !m.approved && !m.is_admin);
-      const ok = members.filter((m) => m.approved || m.is_admin);
+      const wait = members.filter((m) => roleOf(m) === "wait");
+      const ok = members.filter((m) => roleOf(m) !== "wait");
       $("#cnt-wait").textContent = wait.length ? `(${wait.length})` : "";
       $("#cnt-ok").textContent = ok.length ? `(${ok.length})` : "";
       const list = filter === "wait" ? wait : filter === "ok" ? ok : members;
@@ -109,59 +158,77 @@
           <td class="em">${esc(m.email)}</td>
           <td class="em" style="max-width:220px">${esc(m.memo)}</td>
           <td class="em">${fmtDate(m.created_at)}</td>
-          <td>${m.is_admin ? '<span class="status-badge admin">관리자</span>'
-                : m.approved ? '<span class="status-badge ok">승인됨</span>'
-                : '<span class="status-badge wait">대기</span>'}</td>
-          <td class="actions">${m.is_admin ? "" : m.approved
-                ? `<button class="btn btn-sm btn-danger" data-act="revoke" data-id="${m.id}">승인 취소</button>`
-                : `<button class="btn btn-sm btn-primary" data-act="approve" data-id="${m.id}">승인</button>`}</td>
+          <td>${BADGE[roleOf(m)]}</td>
+          <td class="em">${m.approved_by ? esc(nameOf(m.approved_by)) : ""}</td>
+          <td class="actions">${actionsFor(m)}</td>
         </tr>`).join("")
-        : `<tr><td colspan="7" class="em">${filter === "wait" ? "승인을 기다리는 신청이 없습니다." : "없습니다."}</td></tr>`;
+        : `<tr><td colspan="8" class="em">${filter === "wait" ? "승인을 기다리는 신청이 없습니다." : "없습니다."}</td></tr>`;
     }
     document.querySelectorAll(".chip").forEach((c) => c.onclick = () => {
       document.querySelectorAll(".chip").forEach((x) => x.classList.remove("on"));
       c.classList.add("on"); filter = c.dataset.f; draw();
     });
-    $("#reload").onclick = () => { loadMembers(); loadDownloads(); };
+    $("#reload").onclick = () => { loadMembers(); if (isAdmin) { loadDownloads(); loadLog(); } };
     $("#rows").onclick = async (e) => {
       const b = e.target.closest("button[data-act]"); if (!b) return;
       const m = members.find((x) => x.id === b.dataset.id);
-      const approve = b.dataset.act === "approve";
-      if (!approve && !confirm(`${m.name || m.email} 님의 승인을 취소할까요? 더 이상 내려받을 수 없게 됩니다.`)) return;
+      const who = m.name || m.email, act = b.dataset.act;
+      const sel = document.querySelector(`select[data-role-for="${m.id}"]`);
+      const role = sel ? sel.value : "member";
+      if (act === "revoke" && !confirm(`${who} 님의 승인을 취소할까요? 더 이상 내려받을 수 없게 됩니다.`)) return;
+      if (act === "role" && role === roleOf(m)) return showMsg(mmsg, "바뀐 등급이 없습니다. 목록에서 등급을 고른 뒤 [등급 저장]을 누르세요.", "info");
+      if (role === "approver" && act !== "revoke" && !confirm(`${who} 님을 승인 담당자로 정할까요?\n이 분도 다른 사람의 사용 신청을 승인하거나 취소할 수 있게 됩니다.`)) return;
       b.disabled = true; hideMsg(mmsg);
-      const { error } = await sb.from("members")
-        .update({ approved: approve, approved_at: approve ? new Date().toISOString() : null })
-        .eq("id", m.id);
+      let error;
+      if (act === "revoke") ({ error } = await sb.rpc("set_member_approval", { target: m.id, approve: false }));
+      else if (act === "approve" && role === "member") ({ error } = await sb.rpc("set_member_approval", { target: m.id, approve: true }));
+      else ({ error } = await sb.rpc("set_member_role", { target: m.id, new_role: role }));   // 승인 + 승인 담당자, 또는 등급 바꾸기
       if (error) { b.disabled = false; return showMsg(mmsg, koError(error), "err"); }
-      showMsg(mmsg, approve ? `${m.name || m.email} 님을 승인했습니다.` : "승인을 취소했습니다.", "ok");
-      loadMembers();
+      showMsg(mmsg, act === "revoke" ? `${who} 님의 승인을 취소했습니다.`
+        : act === "role" ? `${who} 님을 ${role === "approver" ? "승인 담당자" : "일반 회원"}로 바꿨습니다.`
+        : `${who} 님을 ${role === "approver" ? "승인 담당자로 " : ""}승인했습니다.`, "ok");
+      await loadMembers(); if (isAdmin) loadLog();
     };
 
-    // ---------- 파일 ----------
-    const umsg = $("#umsg");
-    $("#cur-name").textContent = CFG.FILE_NAME;
-    $("#fixed-name").textContent = CFG.FILE_NAME;
+    // ---------- 승인 기록 (관리자) ----------
+    const ACTS = { approve: "승인", revoke: "승인 취소", "role:member": "일반 회원으로", "role:approver": "승인 담당자로" };
+    async function loadLog() {
+      const { data, error } = await sb.from("member_approval_log").select("created_at, actor_id, target_id, action")
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) return ($("#log-rows").innerHTML = `<tr><td colspan="4" class="em">${esc(koError(error))}</td></tr>`);
+      $("#log-rows").innerHTML = data.length ? data.map((d) => `
+        <tr><td class="em">${fmtDate(d.created_at)}</td><td>${esc(nameOf(d.actor_id))}</td>
+        <td>${esc(ACTS[d.action] || d.action)}</td><td>${esc(nameOf(d.target_id))}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="em">아직 기록이 없습니다.</td></tr>`;
+    }
+
+    // ---------- 파일 (관리자) ----------
     async function loadFile() {
       const { data, error } = await sb.storage.from(CFG.BUCKET).list("", { search: CFG.FILE_NAME });
       if (error) return ($("#cur-meta").textContent = koError(error));
       const f = (data || []).find((x) => x.name === CFG.FILE_NAME);
       $("#cur-meta").textContent = f ? `${fmtSize(f.metadata?.size)} · 업데이트 ${fmtDate(f.updated_at || f.created_at)}` : "아직 올린 파일이 없습니다.";
     }
-    $("#up-btn").onclick = async () => {
-      const file = $("#up-file").files[0];
-      if (!file) return showMsg(umsg, "올릴 파일을 먼저 고르세요.", "info");
-      if (file.size > 50 * 1024 * 1024) return showMsg(umsg, "50MB가 넘는 파일은 무료 요금제에서 올릴 수 없습니다.", "err");
-      $("#up-btn").disabled = true; showMsg(umsg, "올리는 중…", "info");
-      const { error } = await sb.storage.from(CFG.BUCKET).upload(CFG.FILE_NAME, file, {
-        upsert: true, contentType: file.type || "application/octet-stream", cacheControl: "60",
-      });
-      $("#up-btn").disabled = false;
-      if (error) return showMsg(umsg, koError(error), "err");
-      showMsg(umsg, "새 설치 파일을 올렸습니다.", "ok");
-      $("#up-file").value = ""; loadFile();
-    };
+    if (isAdmin) {
+      const umsg = $("#umsg");
+      $("#cur-name").textContent = CFG.FILE_NAME;
+      $("#fixed-name").textContent = CFG.FILE_NAME;
+      $("#up-btn").onclick = async () => {
+        const file = $("#up-file").files[0];
+        if (!file) return showMsg(umsg, "올릴 파일을 먼저 고르세요.", "info");
+        if (file.size > 50 * 1024 * 1024) return showMsg(umsg, "50MB가 넘는 파일은 무료 요금제에서 올릴 수 없습니다.", "err");
+        $("#up-btn").disabled = true; showMsg(umsg, "올리는 중…", "info");
+        const { error } = await sb.storage.from(CFG.BUCKET).upload(CFG.FILE_NAME, file, {
+          upsert: true, contentType: file.type || "application/octet-stream", cacheControl: "60",
+        });
+        $("#up-btn").disabled = false;
+        if (error) return showMsg(umsg, koError(error), "err");
+        showMsg(umsg, "새 설치 파일을 올렸습니다.", "ok");
+        $("#up-file").value = ""; loadFile();
+      };
+    }
 
-    // ---------- 다운로드 기록 ----------
+    // ---------- 다운로드 기록 (관리자) ----------
     async function loadDownloads() {
       const { data, error } = await sb.from("downloads")
         .select("created_at, file_name, members(name, email)")
@@ -173,7 +240,8 @@
         : `<tr><td colspan="4" class="em">아직 기록이 없습니다.</td></tr>`;
     }
 
-    loadMembers(); loadFile(); loadDownloads();
+    await loadMembers();
+    if (isAdmin) { loadFile(); loadDownloads(); loadLog(); }
   </script>
 </body>
 </html>

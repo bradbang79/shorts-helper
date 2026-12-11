@@ -71,16 +71,24 @@ export async function renderNav() {
       <a class="btn btn-primary" href="login.html#signup">사용 신청</a>`;
     return;
   }
-  let isAdmin = false, waiting = 0;
-  try { isAdmin = !!(await getMember(session.user.id))?.is_admin; } catch {}
+  let isAdmin = false, isApprover = false, waiting = 0, pending = 0;
+  try { const m = await getMember(session.user.id); isAdmin = !!m?.is_admin; isApprover = !!m?.is_approver; } catch {}
   if (isAdmin) {
     // 관리자: 답변을 기다리는 질문 수
     const { count } = await sb.from("board_posts").select("id", { count: "exact", head: true })
       .eq("answered", false).eq("status", "open");
     waiting = count || 0;
   }
+  if (isAdmin || isApprover) {
+    // 관리자·승인 담당자: 승인을 기다리는 신청 수
+    const { count } = await sb.from("members").select("id", { count: "exact", head: true })
+      .eq("approved", false).eq("is_admin", false);
+    pending = count || 0;
+  }
+  const badge = (n) => n ? ` <span class="nav-badge">${n}</span>` : "";
   box.innerHTML = `
-    ${isAdmin ? `<a class="btn" href="admin.html">관리자</a>` : ""}
+    ${isAdmin ? `<a class="btn" href="admin.html">관리자${badge(pending)}</a>`
+      : isApprover ? `<a class="btn" href="admin.html">승인 관리${badge(pending)}</a>` : ""}
     <a class="btn" href="board.html">질문 게시판${waiting ? ` <span class="nav-badge">${waiting}</span>` : ""}</a>
     <a class="btn btn-primary" href="download.html">내 다운로드</a>
     <button class="btn" id="logout-btn">로그아웃</button>`;

@@ -60,7 +60,7 @@
 
   <script src="config.js?v=4"></script>
   <script type="module">
-    import { sb, CFG, configured, $, showMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, setupWarning } from "./assets/app.js?v=4";
+    import { sb, CFG, configured, $, showMsg, koError, getSession, getMember, renderNav, fmtDate, fmtSize, setupWarning } from "./assets/app.js?v=5";
 
     if (!configured) { setupWarning(); $("#loading").hidden = true; throw new Error("not configured"); }
 
@@ -82,6 +82,7 @@
       $("#ok-view").hidden = false;
       $("#ok-name").textContent = member.name || session.user.email;
       if (member.is_admin) { const b = $("#ok-badge"); b.className = "status-badge admin"; b.textContent = "● 관리자"; }
+      else if (member.is_approver) { const b = $("#ok-badge"); b.className = "status-badge admin"; b.textContent = "● 승인 담당자"; }
       $("#file-name").textContent = CFG.FILE_NAME;
 
       const msg = $("#msg"), btn = $("#dl-btn");
